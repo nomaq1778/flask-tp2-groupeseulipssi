@@ -5,8 +5,70 @@
 # Upload des résultats au format SARIF.
 name: security
 on: [push, pull_request]
+
 jobs:
   todo:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "À compléter pendant le TP"
+      - name: Checkout code
+        uses: actions/checkout@v2
+
+      # 1. Installer Semgrep pour l'analyse SAST
+      - name: Install Semgrep
+        run: |
+          python3 -m venv semgrep-env
+          source semgrep-env/bin/activate
+          pip install semgrep
+
+      - name: Run Semgrep SAST scan
+        run: semgrep --config=auto .
+
+      - name: Upload SARIF report (Semgrep)
+        uses: github/codeql-action/upload-sarif@v1
+        with:
+          sarif_file: semgrep_results.sarif
+
+      # 2. Installer Trivy pour analyser le système de fichiers (SCA) et l'image Docker
+      - name: Install Trivy
+        run: |
+          curl -sfL https://github.com/aquasecurity/trivy/releases/download/v0.22.0/trivy_0.22.0_Linux-x86_64.tar.gz | tar -xzv
+          mv trivy /usr/local/bin/
+
+      - name: Run Trivy fs scan
+        run: trivy fs .
+
+      - name: Upload SARIF report (Trivy fs)
+        uses: github/codeql-action/upload-sarif@v1
+        with:
+          sarif_file: trivy_fs_results.sarif
+
+      - name: Run Trivy image scan
+        run: trivy image flask-tp2
+
+      - name: Upload SARIF report (Trivy image)
+        uses: github/codeql-action/upload-sarif@v1
+        with:
+          sarif_file: trivy_image_results.sarif
+
+      # 3. Installer Gitleaks pour détecter les secrets
+      - name: Install Gitleaks
+        run: |
+          curl -sSL https://github.com/zricethezav/gitleaks/releases/download/v8.0.1/gitleaks-linux-amd64-v8.0.1.tar.gz | tar -xzv
+          mv gitleaks /usr/local/bin/
+
+      - name: Run Gitleaks secret scan
+        run: gitleaks detect --source=.
+
+      - name: Upload SARIF report (Gitleaks)
+        uses: github/codeql-action/upload-sarif@v1
+        with:
+          sarif_file: gitleaks_results.sarif
+
+      # 4. Installer Hadolint pour analyser le Dockerfile
+      - name: Install Hadolint
+        run: |
+          curl -sSL https://github.com/hadolint/hadolint/releases/download/v2.9.0/hadolint-Linux-x86_64 -o /usr/local/bin/hadolint
+          chmod +x /usr/local/bin/hadolint
+
+      - name: Lint Dockerfile
+        run: hadolint Dockerfile
